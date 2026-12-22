@@ -77,7 +77,7 @@ fun ExamScreen(modifier: Modifier = Modifier) {
             Spacer(modifier = Modifier.height(20.dp)) // 【原本保留】
 
             // 標題文字
-            Text(text = "動物塗鴉 (何慧馨)")
+            Text(text = "動物塗鴉 (何慧馨 )")
             Spacer(modifier = Modifier.height(8.dp))
 
             // 修改：改為顯示狀態變數 hintText，點選圖片後會跟著變換
