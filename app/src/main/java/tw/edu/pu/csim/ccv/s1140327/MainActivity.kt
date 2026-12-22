@@ -38,6 +38,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,8 +65,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ExamScreen(modifier: Modifier = Modifier) {
-    // 新增：紀錄目前的提示文字狀態，預設為原本的文字
+    // 保留第三題：紀錄目前的提示文字狀態
     var hintText by remember { mutableStateOf("上下捲動，點選動物") }
+
+    // 新增第四題：儲存所有的筆畫路徑（每一筆是一個 List<Offset>），以及用來觸發畫面重繪的計數器
+    val paths = remember { mutableStateListOf<List<Offset>>() }
+    var currentPath by remember { mutableStateOf<List<Offset>>(emptyList()) }
 
     // 保留原本的外層 Row，讓左側與右側並排
     Row(
@@ -65,7 +78,7 @@ fun ExamScreen(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .padding(8.dp)
     ) {
-        // --- 左側區塊：完整保留你原本的 Column ---
+        // --- 左側區塊：完整保留前面所有內容 ---
         Column(
             modifier = Modifier
                 .weight(0.28f) // 佔螢幕寬度約 28%
@@ -76,15 +89,13 @@ fun ExamScreen(modifier: Modifier = Modifier) {
 
             Spacer(modifier = Modifier.height(20.dp)) // 【原本保留】
 
-            // 標題文字
-            Text(text = "動物塗鴉 (何慧馨 )")
+            Text(text = "動物塗鴉 (何慧馨)")
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 修改：改為顯示狀態變數 hintText，點選圖片後會跟著變換
             Text(text = hintText)
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 新增：幸福魚 (fish)
+            // 幸福魚 (fish)
             Image(
                 painter = painterResource(id = R.drawable.fish),
                 contentDescription = "fish",
@@ -97,7 +108,7 @@ fun ExamScreen(modifier: Modifier = Modifier) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 【原本保留】喜樂羊 (sheep)，並加上 clickable 觸控事件
+            // 【原本保留】喜樂羊 (sheep)
             Image(
                 painter = painterResource(id = R.drawable.sheep),
                 contentDescription = "sheep",
@@ -110,7 +121,7 @@ fun ExamScreen(modifier: Modifier = Modifier) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 新增：平安鴿 (dove)
+            // 平安鴿 (dove)
             Image(
                 painter = painterResource(id = R.drawable.dove),
                 contentDescription = "dove",
@@ -124,7 +135,7 @@ fun ExamScreen(modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // --- 右側區塊：完全保留上一題的按鈕、提示文字與 Canvas ---
+        // --- 右側區塊：保留版面，並新增塗鴉與清除功能 ---
         Column(
             modifier = Modifier
                 .weight(0.72f) // 佔螢幕寬度約 72%
@@ -140,7 +151,11 @@ fun ExamScreen(modifier: Modifier = Modifier) {
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Button(onClick = { /* 之後寫清除邏輯 */ }) {
+                // 修改：點擊「清除」時，清空所有已畫的筆畫與當前筆畫
+                Button(onClick = {
+                    paths.clear()
+                    currentPath = emptyList()
+                }) {
                     Text(text = "清除")
                 }
 
@@ -151,12 +166,68 @@ fun ExamScreen(modifier: Modifier = Modifier) {
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            // 修改：加上 pointerInput 偵測拖曳手勢，並在 Canvas 中繪製所有路徑
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .border(width = 2.dp, color = Color.Blue)
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                currentPath = listOf(offset)
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                currentPath = currentPath + change.position
+                            },
+                            onDragEnd = {
+                                if (currentPath.isNotEmpty()) {
+                                    paths.add(currentPath)
+                                    currentPath = emptyList()
+                                }
+                            }
+                        )
+                    }
             ) {
-                // 之後繪圖的程式碼寫在這裡
+                // 畫出已經完成的所有筆畫
+                paths.forEach { points ->
+                    if (points.size > 1) {
+                        val path = Path().apply {
+                            moveTo(points.first().x, points.first().y)
+                            for (i in 1 until points.size) {
+                                lineTo(points[i].x, points[i].y)
+                            }
+                        }
+                        drawPath(
+                            path = path,
+                            color = Color.Black,
+                            style = Stroke(
+                                width = 8f,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                    }
+                }
+
+                // 畫出正在拖曳中的這一筆
+                if (currentPath.size > 1) {
+                    val path = Path().apply {
+                        moveTo(currentPath.first().x, currentPath.first().y)
+                        for (i in 1 until currentPath.size) {
+                            lineTo(currentPath[i].x, currentPath[i].y)
+                        }
+                    }
+                    drawPath(
+                        path = path,
+                        color = Color.Black,
+                        style = Stroke(
+                            width = 8f,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                }
             }
         }
     }
