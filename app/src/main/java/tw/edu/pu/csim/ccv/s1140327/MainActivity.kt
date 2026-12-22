@@ -47,6 +47,15 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 
+import androidx.compose.runtime.LaunchedEffect
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.vision.digitalink.DigitalInkRecognition
+import com.google.mlkit.vision.digitalink.DigitalInkRecognitionModel
+import com.google.mlkit.vision.digitalink.DigitalInkRecognitionModelIdentifier
+import com.google.mlkit.vision.digitalink.DigitalInkRecognizerOptions
+import com.google.mlkit.vision.digitalink.Ink
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,12 +74,46 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ExamScreen(modifier: Modifier = Modifier) {
-    // 保留第三題：紀錄目前的提示文字狀態
+    // 保留第三題：紀錄目前的提示文字狀態，以及新增記錄目前目標動物的英文名稱
     var hintText by remember { mutableStateOf("上下捲動，點選動物") }
+    var targetAnimal by remember { mutableStateOf("") } // "fish", "sheep", "dove"
 
-    // 新增第四題：儲存所有的筆畫路徑（每一筆是一個 List<Offset>），以及用來觸發畫面重繪的計數器
+    // 保留第四題：儲存所有的筆畫路徑與目前正在畫的這一筆
     val paths = remember { mutableStateListOf<List<Offset>>() }
     var currentPath by remember { mutableStateOf<List<Offset>>(emptyList()) }
+
+    // 新增第五題：右側辨識結果提示文字
+    var resultText by remember { mutableStateOf("請在畫布塗鴉，再按「辨識」") }
+    var isModelReady by remember { mutableStateOf(false) }
+
+    // 新增第五題：初始化 zxx-Zsym-x-autodraw 模型與辨識器
+    val modelIdentifier = remember {
+        DigitalInkRecognitionModelIdentifier.fromLanguageTag("zxx-Zsym-x-autodraw")
+    }
+    val model = remember {
+        modelIdentifier?.let { DigitalInkRecognitionModel.builder(it).build() }
+    }
+    val recognizer = remember {
+        model?.let {
+            DigitalInkRecognition.getClient(
+                DigitalInkRecognizerOptions.builder(it).build()
+            )
+        }
+    }
+
+    // 進入畫面時自動下載辨識模型
+    LaunchedEffect(model) {
+        if (model != null) {
+            val remoteModelManager = RemoteModelManager.getInstance()
+            remoteModelManager.download(model, DownloadConditions.Builder().build())
+                .addOnSuccessListener {
+                    isModelReady = true
+                }
+                .addOnFailureListener { e ->
+                    resultText = "模型下載失敗: ${e.message}"
+                }
+        }
+    }
 
     // 保留原本的外層 Row，讓左側與右側並排
     Row(
@@ -103,6 +146,7 @@ fun ExamScreen(modifier: Modifier = Modifier) {
                     .size(150.dp)
                     .clickable {
                         hintText = "請畫出 幸福魚 (fish)"
+                        targetAnimal = "fish"
                     }
             )
 
@@ -116,6 +160,7 @@ fun ExamScreen(modifier: Modifier = Modifier) {
                     .size(150.dp)
                     .clickable {
                         hintText = "請畫出 喜樂羊 (sheep)"
+                        targetAnimal = "sheep"
                     }
             )
 
@@ -129,13 +174,14 @@ fun ExamScreen(modifier: Modifier = Modifier) {
                     .size(150.dp)
                     .clickable {
                         hintText = "請畫出 平安鴿 (dove)"
+                        targetAnimal = "dove"
                     }
             )
         }
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // --- 右側區塊：保留版面，並新增塗鴉與清除功能 ---
+        // --- 右側區塊：保留版面，新增辨識邏輯與結果顯示 ---
         Column(
             modifier = Modifier
                 .weight(0.72f) // 佔螢幕寬度約 72%
@@ -145,28 +191,68 @@ fun ExamScreen(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(onClick = { /* 之後寫辨識邏輯 */ }) {
+                // 修改：點擊「辨識」按鈕，執行 ML Kit 辨識
+                Button(onClick = {
+                    if (paths.isEmpty()) {
+                        resultText = "請先塗鴉"
+                    } else if (!isModelReady || recognizer == null) {
+                        resultText = "辨識模型下載中，請稍候..."
+                    } else {
+                        // 將畫布上的所有筆畫轉換成 ML Kit 的 Ink 物件
+                        val inkBuilder = Ink.builder()
+                        paths.forEach { points ->
+                            val strokeBuilder = Ink.Stroke.builder()
+                            points.forEachIndexed { index, offset ->
+                                strokeBuilder.addPoint(
+                                    Ink.Point.create(offset.x, offset.y, index.toLong())
+                                )
+                            }
+                            inkBuilder.addStroke(strokeBuilder.build())
+                        }
+                        val ink = inkBuilder.build()
+
+                        // 呼叫辨識器進行辨識
+                        recognizer.recognize(ink)
+                            .addOnSuccessListener { result ->
+                                if (result.candidates.isNotEmpty()) {
+                                    val predicted = result.candidates[0].text
+                                    if (targetAnimal.isNotEmpty() && predicted.equals(targetAnimal, ignoreCase = true)) {
+                                        resultText = "辨識結果: $predicted ，答對了！"
+                                    } else {
+                                        resultText = "辨識結果: $predicted ，與題目不符！"
+                                    }
+                                } else {
+                                    resultText = "無法辨識"
+                                }
+                            }
+                            .addOnFailureListener { e ->
+                                resultText = "辨識失敗: ${e.message}"
+                            }
+                    }
+                }) {
                     Text(text = "辨識")
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // 修改：點擊「清除」時，清空所有已畫的筆畫與當前筆畫
+                // 保留並擴充：點擊「清除」時清空筆畫與重設提示文字
                 Button(onClick = {
                     paths.clear()
                     currentPath = emptyList()
+                    resultText = "請在畫布塗鴉，再按「辨識」"
                 }) {
                     Text(text = "清除")
                 }
 
                 Spacer(modifier = Modifier.width(16.dp))
 
-                Text(text = "請在畫布塗鴉，再按「辨識」")
+                // 修改：動態顯示辨識結果或提示訊息
+                Text(text = resultText)
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 修改：加上 pointerInput 偵測拖曳手勢，並在 Canvas 中繪製所有路徑
+            // 保留第四題：畫布塗鴉功能
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -189,7 +275,6 @@ fun ExamScreen(modifier: Modifier = Modifier) {
                         )
                     }
             ) {
-                // 畫出已經完成的所有筆畫
                 paths.forEach { points ->
                     if (points.size > 1) {
                         val path = Path().apply {
@@ -210,7 +295,6 @@ fun ExamScreen(modifier: Modifier = Modifier) {
                     }
                 }
 
-                // 畫出正在拖曳中的這一筆
                 if (currentPath.size > 1) {
                     val path = Path().apply {
                         moveTo(currentPath.first().x, currentPath.first().y)
