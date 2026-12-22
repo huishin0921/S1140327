@@ -32,6 +32,12 @@ import androidx.compose.material3.Button
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,7 +56,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ExamScreen(modifier: Modifier = Modifier) {
-    // 新增：外層改用 Row，讓左側（你原本的內容）與右側（按鈕與畫布）並排
+    // 新增：紀錄目前的提示文字狀態，預設為原本的文字
+    var hintText by remember { mutableStateOf("上下捲動，點選動物") }
+
+    // 保留原本的外層 Row，讓左側與右側並排
     Row(
         modifier = modifier
             .fillMaxSize()
@@ -61,41 +70,61 @@ fun ExamScreen(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .weight(0.28f) // 佔螢幕寬度約 28%
                 .fillMaxHeight()
-                .verticalScroll(rememberScrollState()) // 新增：讓動物圖片區可以上下捲動
+                .verticalScroll(rememberScrollState()) // 上下捲動
         ) {
             Text( "何慧馨" ) // 【原本保留】
 
             Spacer(modifier = Modifier.height(20.dp)) // 【原本保留】
 
-            // 新增：圖片要求顯示的標題與提示文字
+            // 標題文字
             Text(text = "動物塗鴉 (何慧馨)")
             Spacer(modifier = Modifier.height(8.dp))
-            Text(text = "上下捲動，點選動物")
+
+            // 修改：改為顯示狀態變數 hintText，點選圖片後會跟著變換
+            Text(text = hintText)
             Spacer(modifier = Modifier.height(8.dp))
 
+            // 新增：幸福魚 (fish)
+            Image(
+                painter = painterResource(id = R.drawable.fish),
+                contentDescription = "fish",
+                modifier = Modifier
+                    .size(150.dp)
+                    .clickable {
+                        hintText = "請畫出 幸福魚 (fish)"
+                    }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 【原本保留】喜樂羊 (sheep)，並加上 clickable 觸控事件
             Image(
                 painter = painterResource(id = R.drawable.sheep),
                 contentDescription = "sheep",
-                modifier = Modifier.size(150.dp)
-            ) // 【原本保留】
-
-            // 之後有其他動物圖片（如 fish），可以直接在這裡往下新增 Image(...)
-            Image(
-                painter = painterResource(id = R.drawable.fish),
-                contentDescription = "sheep",
-                modifier = Modifier.size(150.dp)
+                modifier = Modifier
+                    .size(150.dp)
+                    .clickable {
+                        hintText = "請畫出 喜樂羊 (sheep)"
+                    }
             )
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 新增：平安鴿 (dove)
             Image(
                 painter = painterResource(id = R.drawable.dove),
-                contentDescription = "sheep",
-                modifier = Modifier.size(150.dp)
+                contentDescription = "dove",
+                modifier = Modifier
+                    .size(150.dp)
+                    .clickable {
+                        hintText = "請畫出 平安鴿 (dove)"
+                    }
             )
         }
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // --- 右側區塊：新增按鈕、提示文字與 Canvas ---
+        // --- 右側區塊：完全保留上一題的按鈕、提示文字與 Canvas ---
         Column(
             modifier = Modifier
                 .weight(0.72f) // 佔螢幕寬度約 72%
